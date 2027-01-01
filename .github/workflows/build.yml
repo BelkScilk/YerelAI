@@ -1,0 +1,51 @@
+name: APK derle
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  LLAMA_CPP_TAG: b13813
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Projeyi aç
+        run: unzip -q yerelyz.zip -d proje
+
+      - name: llama.cpp indir
+        run: git clone --depth 1 --branch "$LLAMA_CPP_TAG" https://github.com/ggml-org/llama.cpp proje/llama.cpp
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android araçlarını kur
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "ndk;29.0.14206865" "cmake;3.31.6" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.14.3'
+
+      - name: APK derle
+        working-directory: proje
+        run: gradle --no-daemon assembleRelease
+
+      - name: APK'yi yayınla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp proje/app/build/outputs/apk/release/app-release.apk yerel-yz.apk
+          gh release create "v$GITHUB_RUN_NUMBER" yerel-yz.apk \
+            --title "Yerel YZ v$GITHUB_RUN_NUMBER" \
+            --notes "yerel-yz.apk dosyasını telefona indirip kurun."
